@@ -1,3 +1,4 @@
+///|
 fn counter(props : @dom.Props) -> @a.Node {
   let initial = props.get_int("initial")
   let count = @signals.signal(initial)
@@ -9,16 +10,19 @@ fn counter(props : @dom.Props) -> @a.Node {
 }
 
 ///|
+#export_name("mount")
 pub fn mount(element : @dom.Element, props : @dom.Props) -> Unit {
   @a.mount_dom(element, counter(props))
 }
 
 ///|
+#export_name("render")
 pub fn render(props : @dom.Props) -> String {
   @a.render_to_html(counter(props))
 }
 
 ///|
+#export_name("hydrate")
 pub fn hydrate(element : @dom.Element, props : @dom.Props) -> Unit {
   @a.hydrate_dom(element, counter(props))
 }

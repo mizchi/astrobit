@@ -4,6 +4,8 @@ import {
   "mizchi/signals",
 }
 
+pkgtype(kind: "foreign_library")
+
 options(
-  link: { "js": { "exports": [ "mount", "render", "hydrate" ], "format": "esm" } },
+  link: { "js": { "format": "esm" } },
 )

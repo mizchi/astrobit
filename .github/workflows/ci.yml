@@ -1,0 +1,36 @@
+name: Astrobit CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  example:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Install MoonBit
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      - run: moon version --all
+      - run: moon update
+      - run: moon test --target js
+      - name: Build the Astro integration
+        run: |
+          npx --yes yarn@1.22.22 --cwd integration install --frozen-lockfile --non-interactive
+          npx --yes yarn@1.22.22 --cwd integration build
+          git diff --exit-code -- integration/dist
+      - name: Build the demo with the Astrobit CLI
+        working-directory: examples/basic
+        run: |
+          npx --yes yarn@1.22.22 install --frozen-lockfile --non-interactive
+          npx --yes yarn@1.22.22 astrobit build
+          grep -Fq '<h3>Hello, MoonBit!</h3>' dist/index.html

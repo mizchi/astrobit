@@ -1,3 +1,4 @@
+///|
 fn greeting(props : @dom.Props) -> @a.Node {
   let name = props.get_string("name", default="World")
   let open = @signals.signal(false)
@@ -18,16 +19,19 @@ fn greeting(props : @dom.Props) -> @a.Node {
 }
 
 ///|
+#export_name("mount")
 pub fn mount(element : @dom.Element, props : @dom.Props) -> Unit {
   @a.mount_dom(element, greeting(props))
 }
 
 ///|
+#export_name("render")
 pub fn render(props : @dom.Props) -> String {
   @a.render_to_html(greeting(props))
 }
 
 ///|
+#export_name("hydrate")
 pub fn hydrate(element : @dom.Element, props : @dom.Props) -> Unit {
   @a.hydrate_dom(element, greeting(props))
 }
