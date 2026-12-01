@@ -734,7 +734,7 @@ astro@^6.0.8:
     sharp "^0.34.0"
 
 "astrobit@file:../../integration":
-  version "0.1.0"
+  version "0.1.6"
 
 axobject-query@^4.1.0:
   version "4.1.0"
