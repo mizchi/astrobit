@@ -4,6 +4,10 @@ A thin framework for running [MoonBit](https://www.moonbitlang.com/) components 
 
 Write your UI logic in MoonBit, use it directly in `.astro` files — SSR and client-side hydration included.
 
+## Demo
+
+See the live demo at: [https://astrobit-sample.vercel.app/](https://astrobit-sample.vercel.app/)
+
 ## Requirements
 
 - [Astro](https://astro.build/) 6+
@@ -34,40 +38,35 @@ export default defineConfig({
 
 ## Project Setup
 
-Place a `moon.mod.json` at the **root** of your Astro project:
+Place a `moon.mod` at the root of your Astro project.
 
-```json
-{
-  "name": "yourname/your-project",
-  "deps": {
-    "SouichiroTsujimoto/astrobit": "0.1.4",
-    "mizchi/signals": "0.6.4"
-  },
-  "preferred-target": "js"
+```text
+name = "yourname/your-project"
+preferred_target = "js"
+
+import {
+  "SouichiroTsujimoto/astrobit@0.1.6",
+  "mizchi/signals@0.6.6",
 }
 ```
 
-Then install the MoonBit dependencies:
-
-```sh
-moon install
-```
+Run `moon update` before the first build.
 
 ## Writing a Component
 
 Each component lives in its own directory with a `moon.pkg` file.
 
 **`src/components/counter/moon.pkg`**
-```json
+```text
 import {
   "SouichiroTsujimoto/astrobit" @a,
   "SouichiroTsujimoto/astrobit/dom",
   "mizchi/signals",
 }
 
-options(
-  link: { "js": { "exports": [ "mount", "render", "hydrate" ], "format": "esm" } },
-)
+pkgtype(kind: "foreign_library")
+
+options(link: { "js": { "format": "esm" } })
 ```
 
 **`src/components/counter/counter.mbt`**
@@ -82,14 +81,17 @@ fn counter(props : @dom.Props) -> @a.Node {
   ])
 }
 
+#export_name("mount")
 pub fn mount(element : @dom.Element, props : @dom.Props) -> Unit {
   @a.mount_dom(element, counter(props))
 }
 
+#export_name("render")
 pub fn render(props : @dom.Props) -> String {
   @a.render_to_html(counter(props))
 }
 
+#export_name("hydrate")
 pub fn hydrate(element : @dom.Element, props : @dom.Props) -> Unit {
   @a.hydrate_dom(element, counter(props))
 }

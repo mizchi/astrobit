@@ -41,8 +41,11 @@ if (command === "build") {
     console.log(`[astrobit] moon already available: ${version}`);
   }
 
+  console.log("[astrobit] running moon update...");
+  run("moon update");
+
   console.log("[astrobit] running moon build...");
-  run("moon build");
+  run("moon build --target js --debug");
 
   console.log("[astrobit] running astro build...");
   run("astro build");

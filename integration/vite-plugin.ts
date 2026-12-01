@@ -1,27 +1,32 @@
-import { spawn } from 'node:child_process'
+import { execFile } from 'node:child_process'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
+import { promisify } from 'node:util'
 import type { Plugin } from 'vite'
 
 const VIRTUAL_PREFIX = 'virtual:moonbit:'
 
-const STUB_MODULE = `export default { __moonbit: true, mount: () => {}, render: () => '', hydrate: () => {} }`
+const execFileAsync = promisify(execFile)
 
-function findWorkspaceRoot(startDir: string): string {
-  let dir = startDir
-  while (dir !== path.dirname(dir)) {
-    if (fs.existsSync(path.join(dir, 'moon.mod.json'))) return dir
-    dir = path.dirname(dir)
-  }
-  return startDir
+type MoonBuildMessage = {
+  $message_type: string
+  target_backend?: string
+  path?: string
 }
 
-// .mbt ファイルのビルド成果物パスを計算する
-function computeBuiltJsPath(mbtFsPath: string, workspaceRoot: string): string {
-  const pkgDir  = path.dirname(mbtFsPath)
-  const pkgName = path.basename(pkgDir)
-  const relDir  = path.relative(workspaceRoot, pkgDir)
-  return path.join(workspaceRoot, '_build', 'js', 'debug', 'build', relDir, `${pkgName}.js`)
+async function buildPackage(pkgDir: string): Promise<string> {
+  const { stdout } = await execFileAsync(
+    'moon', ['build', '--target', 'js', '--debug', '--output-json', pkgDir],
+    { cwd: pkgDir },
+  )
+  const artifact = stdout.split(/\r?\n/)
+    .filter(line => line.startsWith('{'))
+    .map(line => JSON.parse(line) as MoonBuildMessage)
+    .find(message => message.$message_type === 'artifact' && message.target_backend === 'js')
+  if (!artifact?.path) {
+    throw new Error(`[astrobit] No JavaScript artifact for ${pkgDir}. Export the component hooks in a linked MoonBit package.`)
+  }
+  return artifact.path
 }
 
 // URL スタイル (/src/...) または相対パスを絶対ファイルシステムパスに変換する
@@ -35,12 +40,7 @@ function toFsPath(id: string, importer: string | undefined, projectRoot: string)
 }
 
 // .mbt ファイルのパスからグルーコードを生成して返す
-function loadMbt(mbtFsPath: string, workspaceRoot: string): string {
-  const builtJs = computeBuiltJsPath(mbtFsPath, workspaceRoot)
-  if (!fs.existsSync(builtJs)) {
-    console.warn(`[astrobit] Build output not found for ${mbtFsPath}. Run moon build first.`)
-    return STUB_MODULE
-  }
+function loadMbt(builtJs: string): string {
   return [
     `import * as moonbit from ${JSON.stringify(builtJs)}`,
     `export default {`,
@@ -52,16 +52,19 @@ function loadMbt(mbtFsPath: string, workspaceRoot: string): string {
   ].join('\n')
 }
 
-function moonBuild(cwd: string): Promise<void> {
-  return new Promise((resolve) => {
-    const proc = spawn('moon', ['build'], { cwd, stdio: 'inherit' })
-    proc.on('close', () => resolve())
-  })
-}
-
 export function moonbitVitePlugin(): Plugin {
-  let workspaceRoot = ''
   let projectRoot = ''
+  const builds = new Map<string, Promise<string>>()
+
+  async function loadComponent(file: string): Promise<string> {
+    const pkgDir = path.dirname(file)
+    let built = builds.get(pkgDir)
+    if (!built) {
+      built = buildPackage(pkgDir)
+      builds.set(pkgDir, built)
+    }
+    return loadMbt(await built)
+  }
 
   return {
     name: 'vite-plugin-moonbit',
@@ -69,7 +72,6 @@ export function moonbitVitePlugin(): Plugin {
 
     configResolved(config) {
       projectRoot = config.root
-      workspaceRoot = findWorkspaceRoot(config.root)
     },
 
     resolveId(id, importer) {
@@ -82,26 +84,26 @@ export function moonbitVitePlugin(): Plugin {
     load(id) {
       if (id.startsWith(VIRTUAL_PREFIX)) {
         const mbtFsPath = id.slice(VIRTUAL_PREFIX.length)
-        return loadMbt(mbtFsPath, workspaceRoot)
+        return loadComponent(mbtFsPath)
       }
       const cleanId = id.split('?')[0]
       if (cleanId.endsWith('.mbt')) {
         const mbtFsPath = toFsPath(cleanId, undefined, projectRoot)
-        return loadMbt(mbtFsPath, workspaceRoot)
+        return loadComponent(mbtFsPath)
       }
     },
 
-    transform(_code, id) {
+    async transform(_code, id) {
       if (id.startsWith(VIRTUAL_PREFIX)) return
       const cleanId = id.split('?')[0]
       if (!cleanId.endsWith('.mbt')) return
       const mbtFsPath = toFsPath(cleanId, undefined, projectRoot)
-      return { code: loadMbt(mbtFsPath, workspaceRoot), map: null }
+      return { code: await loadComponent(mbtFsPath), map: null }
     },
 
-    async handleHotUpdate({ file, server }) {
+    handleHotUpdate({ file, server }) {
       if (!file.endsWith('.mbt')) return
-      await moonBuild(workspaceRoot)
+      builds.clear()
       for (const [, mod] of server.moduleGraph.idToModuleMap) {
         if (mod.id?.startsWith(VIRTUAL_PREFIX)) {
           server.moduleGraph.invalidateModule(mod)
